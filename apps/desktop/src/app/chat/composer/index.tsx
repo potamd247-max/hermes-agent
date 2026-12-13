@@ -669,6 +669,8 @@ export function ChatBar({
     composerSurfaceRef,
     editorRef,
     poppedOut,
+    running: busy,
+    surfaceKey: focusKey,
     sessionKey: activeQueueSessionKey
   })
 
