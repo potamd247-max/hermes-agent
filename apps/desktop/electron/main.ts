@@ -3469,7 +3469,7 @@ async function createPackagedUpdateStrategy(): Promise<UpdaterStrategy | null> {
   return buildNative()
 }
 
-async function resolveCheckoutUpdateStrategy(): Promise<CheckoutStrategy> {
+async function resolveCheckoutUpdateStrategy(uiLocale?: unknown): Promise<CheckoutStrategy> {
   const [{ createCheckoutStrategy }, { readSourceUpdate }] = await Promise.all([
     import('./updater/checkout'), import('./updater/checkout-source')
   ])
@@ -3477,6 +3477,7 @@ async function resolveCheckoutUpdateStrategy(): Promise<CheckoutStrategy> {
   return createCheckoutStrategy({
     hermesHome: HERMES_HOME,
     isWindows: IS_WINDOWS,
+    uiLocale: typeof uiLocale === 'string' ? uiLocale : undefined,
     isMac: IS_MAC,
     defaultUpdateBranch: DEFAULT_UPDATE_BRANCH,
     updateHandoffDwellMs: UPDATE_HANDOFF_DWELL_MS,
@@ -4226,7 +4227,7 @@ async function releaseBackendLock(updateRoot: string, tag: string): Promise<{ un
 //
 // Detection (checkUpdates / commit changelog / "N behind") stays in the UI;
 // only this apply action changed.
-async function applyUpdates(): Promise<UpdaterApplyResultWire> {
+async function applyUpdates(uiLocale?: unknown): Promise<UpdaterApplyResultWire> {
   return updateOperation.apply(async (): Promise<UpdaterApplyResultWire> => {
     updateInFlight = true
     let handedOff: boolean = false
@@ -4247,7 +4248,7 @@ async function applyUpdates(): Promise<UpdaterApplyResultWire> {
       }
 
       const packaged: UpdaterStrategy | null = await resolvePackagedUpdateStrategy()
-      const strategy: UpdaterStrategy = packaged ?? (await resolveCheckoutUpdateStrategy())
+      const strategy: UpdaterStrategy = packaged ?? (await resolveCheckoutUpdateStrategy(uiLocale))
       const result: UpdaterApplyResultWire = await desktopMetrics.trackUpdateApply(packaged, strategy)
       handedOff = result.handedOff === true
 
@@ -14359,7 +14360,7 @@ ipcMain.handle('hermes:connections:update-all', async (_event, payload) => {
         if (connection.kind === 'local') {
           // The app-managed runtime updates through the same pipeline as the
           // Settings → Updates button (marker + venv gate + relaunch flow).
-          const result: any = await applyUpdates()
+          const result: any = await applyUpdates(payload?.locale)
 
           return { ...base, ok: result?.ok !== false, detail: result?.message || 'update started' }
         }
@@ -16306,7 +16307,7 @@ ipcMain.handle(
 )
 
 ipcMain.handle('hermes:updates:apply', async (_event, payload) =>
-  applyUpdates().catch(error => ({
+  applyUpdates(payload?.locale).catch(error => ({
     ok: false,
     error: 'apply-failed',
     message: error?.message || String(error)
