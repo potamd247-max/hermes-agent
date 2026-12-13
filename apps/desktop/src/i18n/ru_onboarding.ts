@@ -78,6 +78,13 @@ export const ruOnboarding: TranslationOverrides['onboarding'] = {
   change: 'Изменить',
   startChatting: 'Начать',
   docs: provider => `Документация ${provider}`,
+  providerNames: {
+    anthropic: 'Аккаунт Anthropic',
+    'claude-code': 'Anthropic OAuth: для подписки нужны кредиты Extra Usage',
+    'openai-codex': 'Подписка ChatGPT или Codex'
+  },
+  customEndpointName: 'Локальная или своя конечная точка',
+  directApiAccess: provider => `Прямой доступ к API ${provider}.`,
   cliSignIn: {
     intro: 'Браузер откроет страницу входа. Подтвердите вход там — остальное Hermes сделает сам.',
     runYourself: 'Удобнее в терминале? Выполните команду сами',
