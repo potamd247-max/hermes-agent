@@ -5507,6 +5507,7 @@ export const esOverrides = {
       stopReading: 'Detener lectura',
       readAloud: 'Leer en voz alta',
       copyFullResponse: 'Copiar la respuesta completa',
+      reply: 'Responder',
       readAloudFullResponseHint: 'Mayús+clic: leer la respuesta completa',
       contentRefusedNotice: 'El filtro de seguridad del modelo rechazó este mensaje: prueba con otra consulta.',
       failedTurnRetry: {

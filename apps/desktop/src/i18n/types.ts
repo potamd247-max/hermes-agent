@@ -4363,6 +4363,7 @@ export interface Translations extends NoticeTranslations, BillingTranslations {
       stopReading: string
       readAloud: string
       copyFullResponse: string
+      reply: string
       readAloudFullResponseHint: string
       editMessage: string
       expandMessage: string
