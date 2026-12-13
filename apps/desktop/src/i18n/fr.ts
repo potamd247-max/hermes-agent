@@ -3691,6 +3691,7 @@ export const frOverrides = {
     runAgain: 'Relancer',
     deliveryLabels: {
       local: 'Ce bureau',
+      inbox: 'Boîte de réception',
       telegram: 'Telegram',
       discord: 'Discord',
       slack: 'Slack',
