@@ -738,8 +738,22 @@ class AuthorityConnection:
                 'scope': 'live'}
 
     async def _resume_local_info(self, ref, live, opening, *, live_reconnect: bool):
-        if live.source is None or live.source.platform != Platform.LOCAL:
+        if live.source is None:
             return {'desktop_protocol': CANONICAL_GATEWAY_PROTOCOL}
+        if live.source.platform != Platform.LOCAL:
+            from gateway.session_authorities import owner_scope
+            from gateway.session_local import local_session_info
+
+            def _read_messaging_info():
+                with owner_scope(self.authority):
+                    try:
+                        return local_session_info(self.authority, ref)
+                    except KeyError:
+                        if ref.session_id not in self.authority.sessions:
+                            raise AuthorityRefusal('not_found') from None
+                        raise
+
+            return await asyncio.to_thread(_read_messaging_info)
         from gateway.session_policy import policy_for_source, refresh_profile_hooks
         policy = policy_for_source(self.authority.runner, live.source)
         if not live_reconnect:
