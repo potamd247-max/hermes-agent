@@ -47743,6 +47743,18 @@
             "default": null,
             "title": "Model"
           },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Provider"
+          },
           "tool_count": {
             "anyOf": [
               {
@@ -48116,7 +48128,7 @@
       },
       "SubagentSnapshot": {
         "additionalProperties": false,
-        "description": "``methods_subagents._SUBAGENT_SNAPSHOT_FIELDS`` projection of one live child record.",
+        "description": "Session-scoped projection of one live child and its current route.",
         "properties": {
           "subagent_id": {
             "title": "Subagent Id",
@@ -48181,6 +48193,18 @@
             ],
             "default": null,
             "title": "Model"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Provider"
           },
           "started_at": {
             "anyOf": [
