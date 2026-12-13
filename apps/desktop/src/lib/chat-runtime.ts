@@ -563,6 +563,7 @@ export function toRuntimeMessage(message: ChatMessage): ThreadMessage {
         ...timelineMeta,
         ...(message.completedAt !== undefined ? { timelineCompletedAt: message.completedAt } : {}),
         ...(message.durationS !== undefined ? { durationS: message.durationS } : {}),
+        ...(message.hiddenPromptAfter ? { hiddenPromptAfter: true } : {}),
         // Structured failure layer for the error card (see lib/error-surface).
         ...(message.errorSurface ? { errorSurface: message.errorSurface } : {}),
         ...turnRowsMeta(message),
@@ -649,7 +650,14 @@ export function coalesceToolOnlyAssistants(messages: ChatMessage[], cache: ToolM
   for (const message of messages) {
     const prev = out.at(-1)
 
-    if (prev && prev.role === 'assistant' && !prev.pending && !prev.hidden && isToolOnlyAssistant(message)) {
+    if (
+      prev &&
+      prev.role === 'assistant' &&
+      !prev.pending &&
+      !prev.hidden &&
+      !prev.hiddenPromptAfter &&
+      isToolOnlyAssistant(message)
+    ) {
       const cached = cache.get(message)
 
       const merged =
@@ -661,6 +669,8 @@ export function coalesceToolOnlyAssistants(messages: ChatMessage[], cache: ToolM
               // lost when the bubble above was never stopped, and not hidden by that bubble's `continued`
               // (the reply went on after an earlier stop).
               ...(message.interrupted ? { interrupted: true, continued: message.continued } : {}),
+              // The folded bubble ends the reply now, so a turn woken after it starts after the merge.
+              ...(message.hiddenPromptAfter ? { hiddenPromptAfter: true } : {}),
               completedAt: [prev.completedAt, message.completedAt, ...message.parts.map(part => part.completedAt)]
                 .filter((value): value is number => value !== undefined)
                 .reduce<number | undefined>(
