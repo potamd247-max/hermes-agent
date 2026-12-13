@@ -1539,6 +1539,7 @@
     "contextMenu.link.openInApp",
     "contextMenu.page.copyPageUrl",
     "contextMenu.page.inspectElement",
+    "contextMenu.selection.addToChat",
     "cron.actionsTitle",
     "cron.blueprints.custom",
     "cron.blueprints.dialogDesc",

@@ -4216,7 +4216,11 @@ export interface Translations extends NoticeTranslations, BillingTranslations {
       copyPageUrl: string
       inspectElement: string
     }
+    selection: {
+      addToChat: string
+    }
   }
+
 
   assistant: {
     thread: DataPolicyErrorCopy & {

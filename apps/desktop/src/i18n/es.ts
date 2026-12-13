@@ -5256,8 +5256,12 @@ export const esOverrides = {
     page: {
       copyPageUrl: 'Copiar URL de la página',
       inspectElement: 'Inspeccionar elemento'
+    },
+    selection: {
+      addToChat: 'Añadir al chat'
     }
   },
+
   assistant: {
     thread: {
       loadingSession: 'Cargando sesión',
