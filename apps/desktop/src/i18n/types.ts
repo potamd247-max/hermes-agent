@@ -967,7 +967,7 @@ export interface Translations extends NoticeTranslations, BillingTranslations {
       installed: (name: string) => string
       removeTheme: string
       importedBadge: string
-      pet: {
+      companion: {
         title: string
         intro: string
         restartHint: string
@@ -993,7 +993,7 @@ export interface Translations extends NoticeTranslations, BillingTranslations {
         renameTitle: string
         renamePlaceholder: string
         renameSave: string
-        exportPet: (name: string) => string
+        exportCompanion: (name: string) => string
         adoptFailed: (slug: string) => string
         uninstallFailed: (slug: string) => string
         renameFailed: (slug: string) => string
@@ -2252,7 +2252,7 @@ export interface Translations extends NoticeTranslations, BillingTranslations {
     versionLabel: string
     changeTheme: string
     changeColorMode: string
-    pets: {
+    companions: {
       title: string
       placeholder: string
       loading: string
@@ -2267,7 +2267,7 @@ export interface Translations extends NoticeTranslations, BillingTranslations {
       toggleFailed: (enabled: boolean) => string
       noneAvailable: string
     }
-    generatePet: {
+    generateCompanion: {
       title: string
       placeholder: string
       promptHint: string

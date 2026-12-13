@@ -15,12 +15,12 @@ import {
   noteGatewayReady,
   notifyCronChanged,
   notifyPairingChanged,
-  notifyPetChanged,
+  notifyCompanionChanged,
   notifyPlatformsChanged,
   notifyProjectsChanged,
   notifySessionsChanged,
   notifySetupReady,
-  type PetChangeMeta,
+  type CompanionChangeMeta,
   setChangeEventsAvailable
 } from '@/store/live-sync'
 import { $activeGatewayProfile, normalizeProfileKey } from '@/store/profile'
@@ -88,7 +88,7 @@ function onGatewayReady(
     retainBackendProfileSkins(reported, connectionId)
   }
 
-  // Backends with the change watcher broadcast pet/cron/sessions change
+  // Backends with the change watcher broadcast companion/cron/sessions change
   // events; consumers demote their legacy polls to slow backstops.
   setChangeEventsAvailable(Boolean(ready?.change_events))
   noteChangeNoticeConnectionReady(connectionId, ready?.replay_epoch)
@@ -213,7 +213,7 @@ export function handleLifecycleEvent(ctx: GatewayEventContext): boolean {
   }
 
   if (
-    event.type === 'pet.changed' ||
+    event.type === 'companion.changed' ||
     event.type === 'cron.changed' ||
     event.type === 'platforms.changed' ||
     event.type === 'pairing.changed'
@@ -224,8 +224,8 @@ export function handleLifecycleEvent(ctx: GatewayEventContext): boolean {
     // changes apply — background profile sockets (and other connections'
     // gateways) watch their own homes.
     if (fromActiveSource()) {
-      if (event.type === 'pet.changed') {
-        notifyPetChanged(payload as PetChangeMeta | undefined)
+      if (event.type === 'companion.changed') {
+        notifyCompanionChanged(payload as CompanionChangeMeta | undefined)
       } else if (event.type === 'cron.changed') {
         notifyCronChanged()
       } else if (event.type === 'platforms.changed') {
