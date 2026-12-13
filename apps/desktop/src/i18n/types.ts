@@ -4500,6 +4500,9 @@ export interface Translations extends NoticeTranslations, BillingTranslations {
     secretTitle: string
     secretDesc: string
     secretPlaceholder: string
+    secretPortalTarget: string
+    secretPortalAssurance: string
+    secretPortalSubmit: string
     vaultUnlockSendFailed: string
     vaultUnlockTitle: (name: string) => string
     vaultUnlockDesc: (name: string) => string
