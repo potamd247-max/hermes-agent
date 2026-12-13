@@ -47743,6 +47743,30 @@
             "default": null,
             "title": "Model"
           },
+          "route_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Route Label"
+          },
+          "delegate_profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Delegate Profile"
+          },
           "tool_count": {
             "anyOf": [
               {
@@ -48181,6 +48205,30 @@
             ],
             "default": null,
             "title": "Model"
+          },
+          "route_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Route Label"
+          },
+          "delegate_profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Delegate Profile"
           },
           "started_at": {
             "anyOf": [
