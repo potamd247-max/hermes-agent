@@ -2018,6 +2018,7 @@ export interface Translations extends NoticeTranslations, BillingTranslations {
     lock: string
     locked: string
     lockHint: string
+    files: string
     unlockedHint: string
     skillArchivedMessage: string
     tabPlugins: string
