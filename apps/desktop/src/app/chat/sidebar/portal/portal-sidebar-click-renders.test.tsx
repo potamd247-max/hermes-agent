@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -8,6 +8,8 @@ import { StableNavigateProvider } from '@/app/stable-navigate'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { RootTooltipProvider } from '@/components/ui/tooltip'
 import type { SessionInfo } from '@/hermes'
+import { createClientSessionState } from '@/lib/chat-runtime'
+import { $portalAttentionSections } from '@/store/agent-sidebar-preferences'
 import { $fleetRoster } from '@/store/fleet-roster'
 import { $activeGatewayProfile } from '@/store/profile'
 import {
@@ -18,7 +20,7 @@ import {
   $sessions,
   setSelectedStoredSessionId
 } from '@/store/session'
-import { recordSessionEventScope } from '@/store/session-states'
+import { $sessionStates, clearAllSessionStates, recordSessionEventScope } from '@/store/session-states'
 import { stubMenuDomApis } from '@/test/jsdom'
 
 import type * as RowIndicator from './portal-row-indicator'
@@ -146,6 +148,8 @@ describe('PortalSidebar session click', () => {
 
   afterEach(() => {
     cleanup()
+    clearAllSessionStates()
+    $portalAttentionSections.set(false)
     $fleetRoster.set(null)
     $sessions.set([])
     $selectedStoredSessionId.set(null)
@@ -153,12 +157,28 @@ describe('PortalSidebar session click', () => {
     $gatewayState.set('idle')
   })
 
-  it('re-renders only the agents a click leaves and lands on, not every agent and chat', () => {
+  it.each(['agent', 'active', 'working', 'earlier'])('bounds click and resume renders in %s', section => {
+    $portalAttentionSections.set(section !== 'agent')
+    if (section === 'working') {
+      $sessionStates.set(
+        Object.fromEntries(SESSIONS.map(({ id }) => [id, { ...createClientSessionState(id), busy: true }]))
+      )
+    }
+
+    if (section === 'earlier') {
+      $sessions.set(SESSIONS.map(row => ({ ...row, last_active: 1 })))
+    }
     const { container } = mount()
+    if (section === 'earlier') {
+      expect(container.querySelectorAll('.portal-session-row')).toHaveLength(0)
+      fireEvent.click(screen.getByRole('button', { name: 'Earlier' }))
+    }
     const from = SESSIONS[0].id
     const to = SESSIONS[SESSIONS.length - 1].id
 
     expect(container.querySelectorAll('.portal-session-row')).toHaveLength(SESSIONS.length)
+    const slot = section === 'earlier' ? 'active' : section
+    expect(rowOf(container, from)?.closest(`[data-slot="${slot}-section"]`)).toBeTruthy()
     act(() => {
       fireEvent.click(rowOf(container, from)!)
     })
@@ -178,9 +198,24 @@ describe('PortalSidebar session click', () => {
     // The selection moved: the old row let go of it, the new one holds it.
     expect(rowOf(container, from)?.getAttribute('aria-current')).toBeNull()
     expect(rowOf(container, to)?.getAttribute('aria-current')).toBe('page')
-    // Two agent cards and their two chat lists, whatever the fleet's size.
+    // At most two agent lists, or just the changing rows of a shared section.
     expect(renders.cards).toBeLessThanOrEqual(2)
-    expect(renders.rows).toBeLessThanOrEqual(2 * CHATS_PER_AGENT)
+    expect(renders.rows).toBeLessThanOrEqual(section === 'agent' ? 2 * CHATS_PER_AGENT : 2)
+  })
+
+  it('does not repaint the fleet for an unpinned chat on two routes when the sections are off', () => {
+    const twin = SESSIONS[0]
+    $sessions.set(SESSIONS.map((row, index) => (index === CHATS_PER_AGENT ? { ...twin, connection_id: 'm1' } : row)))
+    $selectedStoredSessionId.set(SESSIONS[1].id)
+    const { container } = mount()
+
+    expect(container.querySelectorAll(`[data-session-key*="${twin.id}"]`)).toHaveLength(2)
+    expect(rowOf(container, SESSIONS[1].id)?.getAttribute('aria-current')).toBe('page')
+    renders.cards = 0
+    act(() => setSelectedStoredSessionId(twin.id))
+
+    expect(rowOf(container, SESSIONS[1].id)?.getAttribute('aria-current')).toBeNull()
+    expect(renders.cards).toBeLessThanOrEqual(2)
   })
 
   it('keeps a click inside search results to the lists it leaves and lands on', () => {

@@ -2,13 +2,17 @@ import { PointerSensor, useSensor, useSensors } from '@dnd-kit/core'
 import { arrayMove } from '@dnd-kit/sortable'
 import { useStore } from '@nanostores/react'
 import {
+  type ComponentProps,
+  type CSSProperties,
   Fragment,
   type HTMLAttributes,
   type KeyboardEvent,
+  memo,
   type MouseEvent,
   type PointerEvent,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState
 } from 'react'
@@ -21,12 +25,15 @@ import { useStableNavigate } from '@/app/stable-navigate'
 import { formatMessageTimestamp } from '@/components/assistant-ui/thread/timestamp'
 import { queryVisible } from '@/components/pane-shell/pane-visibility'
 import { ActionsContextMenu, ActionsMenu, type MenuKit, renderActionItem } from '@/components/ui/actions-menu'
+import { AgentOrb } from '@/components/ui/agent-orb'
 import { Button } from '@/components/ui/button'
+import { Codicon } from '@/components/ui/codicon'
 import { RowButton } from '@/components/ui/row-button'
 import {
   isKeyboardFocusVisible,
   OverflowTip,
   Tip,
+  TipKeybindLabel,
   Tooltip,
   TooltipContent,
   TooltipTrigger
@@ -35,14 +42,15 @@ import type { SessionInfo } from '@/hermes'
 import { type Translations, useI18n } from '@/i18n'
 import { sessionTitle } from '@/lib/chat-runtime'
 import { displayPath } from '@/lib/display-path'
-import { CornerDownRight, MoreHorizontal } from '@/lib/icons'
+import { Check, CornerDownRight, MoreHorizontal } from '@/lib/icons'
 import { SESSION_ROW_AREAS } from '@/lib/session-row-slots'
 import { messagingSessionSource, sessionSourceLabel } from '@/lib/session-source'
 import { coarseElapsed } from '@/lib/time'
 import { useStoreSelector, useStoresSelector } from '@/lib/use-session-slice'
 import { recordIaAction } from '@/store/ia-metrics'
 import { $interfaceMode, type InterfaceMode } from '@/store/interface-mode'
-import { $activeGatewayProfile, defaultAgentDisplayName } from '@/store/profile'
+import type { PortalProject } from '@/store/portal-projects'
+import { $activeGatewayProfile } from '@/store/profile'
 import { $projectOwnerBySessionId, $projects } from '@/store/projects'
 import { $activeSessionId, $freshDraftReady, $messages, knownSessionOwner, ownerLookupSessionRows, sessionPinId } from '@/store/session'
 import { $sessionColorById, $sessionColorOverrides, sessionColorFor } from '@/store/session-color'
@@ -52,6 +60,7 @@ import { canOpenSessionOwner } from '@/store/session-owner-open'
 import { sessionOwnerRouteFromRow } from '@/store/session-request-router'
 import { $sessionTiles, runtimeSessionOwner } from '@/store/session-states'
 import { $sessionSubagentSummaryById } from '@/store/session-subagent-summary'
+import { $hoveredSessionRow } from '@/store/sidebar-archive'
 import { recordMessagingSourceTooltipShown } from '@/store/sidebar-messaging'
 
 import { PIN_DROP_SELECTOR, startSessionDrag, UNPIN_DROP_SELECTOR } from '../session-drag'
@@ -73,6 +82,7 @@ import {
 } from './portal/portal-branch-groups'
 import { PortalRowMark } from './portal/portal-live-mark'
 import type { PortalWorktreeTag, PortalWorktreeTags } from './portal/portal-project-worktree-tags'
+import { usePortalProjectsCopy } from './portal/portal-projects-copy'
 import { buildRowStatusSegments, rowRunningStatusText, useTitleRevealMask } from './portal/portal-row-indicator'
 import {
   $subagentPopoverTarget,
@@ -237,9 +247,10 @@ interface SimplifiedSessionListProps {
   searching?: boolean
   /** Full non-archived session list used to recover parent context when only a branch matches search. */
   contextSessions?: readonly SessionInfo[]
+  doneLabel?: string
   showAgent?: boolean
-  /** With `showAgent`: a row's profile label with its machine, when the agents span several. */
-  agentLabel?: (row: SessionInfo) => null | string
+  /** A shared section's project and agent, drawn on a second line under the title. */
+  identity?: (row: SessionInfo) => PinnedRowIdentity
   sessions: SessionInfo[]
   activeSessionId: string | null
   pinnedIds: ReadonlySet<string>
@@ -435,7 +446,6 @@ interface SessionRowTrailingMetaProps {
   pinned: boolean
   row: SessionInfo
   showAgent?: boolean
-  agentLabel?: (row: SessionInfo) => null | string
 }
 
 function SessionSourceBadge({ source }: { source: string }) {
@@ -467,7 +477,6 @@ function SessionSourceBadge({ source }: { source: string }) {
 
 function SessionRowTrailingMeta({
   activeSubagents,
-  agentLabel,
   dotState,
   mode,
   now,
@@ -480,7 +489,6 @@ function SessionRowTrailingMeta({
   const { absolute, age, iso } = formatRowAge(row, now, t)
   const live = hasLiveTurn(dotState)
   const segments = buildRowStatusSegments(dotState, activeSubagents, mode, age, t.sidebar.row)
-  const profile = showAgent && !live ? agentLabel?.(row) || defaultAgentDisplayName(row.profile || 'default') : null
   const messagingSource = messagingSessionSource(row.source)
   const label = (
     <PortalTypeLabel
@@ -494,18 +502,6 @@ function SessionRowTrailingMeta({
 
   return (
     <span className="portal-session-meta" data-slot="session-meta">
-      {profile && (
-        <>
-          <OverflowTip label={profile} placement="row">
-            <span aria-label={`${t.simplifiedAgents.agents}: ${profile}`} className="portal-session-meta-agent">
-              {profile}
-            </span>
-          </OverflowTip>
-          <span aria-hidden="true" className="portal-session-meta-sep">
-            ·
-          </span>
-        </>
-      )}
       {!showAgent && pinned && <span aria-label={t.sidebar.pinned} className="sr-only" role="img" />}
       {messagingSource && <SessionSourceBadge source={messagingSource} />}
       {live ? (
@@ -515,6 +511,43 @@ function SessionRowTrailingMeta({
           {label}
         </time>
       )}
+    </span>
+  )
+}
+
+/** What a pinned chat's second line names: the project it files under and the agent it belongs to. */
+export interface PinnedRowIdentity {
+  agent: { connectionId: null | string; label: string; name: string; profile: string }
+  project: null | Pick<PortalProject, 'color' | 'icon' | 'name'>
+}
+
+function PinnedRowSubline({ agent, project }: PinnedRowIdentity) {
+  const { t } = useI18n()
+  const projectsCopy = usePortalProjectsCopy()
+  const projectName = project?.name ?? projectsCopy.noProject
+  const tag = Array.from(agent.label.replace(/[^\p{L}\p{N}]/gu, '')).slice(0, 3).join('').toLocaleUpperCase()
+
+  return (
+    <span className="portal-session-subline" data-slot="session-subline">
+      <span
+        className="portal-session-project"
+        style={{ '--portal-project-color': project?.color ?? undefined } as CSSProperties}
+      >
+        {project ? (
+          <Codicon aria-hidden className="portal-project-icon" name={project.icon || 'folder'} size="0.75rem" />
+        ) : (
+          <span aria-hidden className="portal-session-project-none" />
+        )}
+        <OverflowTip label={projectName} placement="row">
+          <span className="portal-session-project-name">{projectName}</span>
+        </OverflowTip>
+      </span>
+      <Tip label={agent.name} placement="row">
+        <span aria-label={`${t.simplifiedAgents.agents}: ${agent.name}`} className="portal-session-agent">
+          <AgentOrb connectionId={agent.connectionId} profile={agent.profile} size={14} />
+          <span aria-hidden>{tag || '·'}</span>
+        </span>
+      </Tip>
     </span>
   )
 }
@@ -630,6 +663,81 @@ function handEscapeToListDrag() {
   window.addEventListener('blur', off, { once: true })
 }
 
+function useSessionRowAnchor() {
+  const rowRef = useRef<HTMLDivElement | null>(null)
+  // The row element can be replaced while this row stays mounted (a twin drops its context-menu
+  // wrapper), so the release follows the element, not the component.
+  const attachRow = useCallback((rowEl: HTMLDivElement | null) => {
+    rowRef.current = rowEl
+
+    return () => {
+      rowRef.current = null
+
+      if (rowEl) {
+        releaseSubagentPopoverAnchor(rowEl)
+
+        if ($hoveredSessionRow.get()?.el === rowEl) {
+          $hoveredSessionRow.set(null)
+        }
+      }
+    }
+  }, [])
+
+  return { attachRow, rowRef }
+}
+
+function hoverSession(el: HTMLElement | null, archive: (() => void) | undefined) {
+  // A twin with no safe archive target must not fall through to the selected chat.
+  $hoveredSessionRow.set(el ? { archive: archive ?? ignoreArchive, el } : null)
+}
+
+const ignoreArchive = () => undefined
+
+interface StoredRowActionsProps {
+  actions: Omit<ComponentProps<typeof SessionActionsMenu>, 'children'>
+  doneLabel?: string
+}
+
+function StoredRowActions({ actions, doneLabel }: StoredRowActionsProps) {
+  const { t } = useI18n()
+  const menu = useRowMenuPlacement()
+  const { title } = actions
+
+  return (
+    <>
+      {doneLabel && actions.sessionId && (
+        <Tip label={<TipKeybindLabel actionId="session.archive" text={doneLabel} />} placement="row">
+          <Button
+            aria-label={`${doneLabel}: ${title}`}
+            className="portal-row-action portal-row-done"
+            onClick={actions.onArchive}
+            size="icon-xs"
+            variant="ghost"
+          >
+            <Check aria-hidden />
+          </Button>
+        </Tip>
+      )}
+      <Tooltip>
+        <SessionActionsMenu {...actions} {...menu.placement} onOpenChange={menu.onOpenChange}>
+          <TooltipTrigger asChild>
+            <Button
+              aria-label={`${t.sidebar.row.sessionActions}: ${title}`}
+              className="portal-row-action"
+              ref={menu.triggerRef}
+              size="icon-xs"
+              variant="ghost"
+            >
+              <MoreHorizontal aria-hidden />
+            </Button>
+          </TooltipTrigger>
+        </SessionActionsMenu>
+        <TooltipContent>{t.sidebar.row.sessionActions}</TooltipContent>
+      </Tooltip>
+    </>
+  )
+}
+
 function StoredSessionRow({
   row,
   selected,
@@ -645,7 +753,7 @@ function StoredSessionRow({
   const { t } = useI18n()
   const branchCopy = usePortalBranchCopy()
   const navigate = useStableNavigate()
-  const rowRef = useRef<HTMLDivElement | null>(null)
+  const { attachRow, rowRef } = useSessionRowAnchor()
   const liveBranchMessage = useStoreSelector($messages, messages =>
     branchParent && selected && !row.first_branch_message ? firstNewUserMessageText(row, messages) : null
   )
@@ -666,20 +774,6 @@ function StoredSessionRow({
   const [branchTipOpen, setBranchTipOpen] = useState(false)
   const rowAccessibleName = sessionRowAccessibleName(row, title, branchParent, branchTag, stateLabel, t, branchCopy)
 
-  // The row element can be replaced while this row stays mounted (a twin drops its context-menu
-  // wrapper), so the release follows the element, not the component.
-  const attachRow = useCallback((rowEl: HTMLDivElement | null) => {
-    rowRef.current = rowEl
-
-    return () => {
-      rowRef.current = null
-
-      if (rowEl) {
-        releaseSubagentPopoverAnchor(rowEl)
-      }
-    }
-  }, [])
-
   const pinned = props.pinnedIds.has(sessionRowKey(row))
   const ambiguous = props.ambiguousIds.has(row.id)
   // Carried into a pane a chat opens there (split · stack · link), as it does from classic. A row
@@ -688,7 +782,6 @@ function StoredSessionRow({
   // `ProvisionalSessionRow` instead: it has no stored chat to drag, pin or label until the first
   // send promotes it, so its menus offer Delete alone.
   const carryable = !ambiguous && Boolean(row.id)
-  const menu = useRowMenuPlacement()
 
   const pin = storedRowPinActions(props.pinPending?.(row), via => {
     recordIaAction(PIN_METRIC[surface], via)
@@ -709,6 +802,8 @@ function StoredSessionRow({
     title,
     unread: row.unread === true
   }
+
+  const mutations = storedRowClickMutations(ambiguous, actions.onArchive, pin.click)
 
   // The row is the click target for the classic sidebar shortcuts, its title the one
   // focusable button, as in the classic sidebar: plugin decorations (`sessionRow.*`) sit in the row
@@ -734,7 +829,7 @@ function StoredSessionRow({
         activateSessionRow({
           event,
           navigate,
-          ...storedRowClickMutations(ambiguous, actions.onArchive, pin.click),
+          ...mutations,
           onResumeSession: props.onResumeSession,
           row,
           surface
@@ -760,7 +855,7 @@ function StoredSessionRow({
           scheduleSubagentPopoverOpen({ anchorEl: event.currentTarget, popoverId, sessionId: row.id }, false)
         }
       }}
-      onMouseLeave={event => {
+      onMouseLeave={() => {
         noteSubagentPopoverPointer(null)
 
         if (popoverEligible) {
@@ -847,7 +942,6 @@ function StoredSessionRow({
       </span>
       <SessionRowTrailingMeta
         activeSubagents={activeSubagents}
-        agentLabel={props.agentLabel}
         dotState={dotState}
         mode={mode}
         now={now}
@@ -856,6 +950,7 @@ function StoredSessionRow({
         row={row}
         showAgent={props.showAgent}
       />
+      {props.identity && <PinnedRowSubline {...props.identity(row)} />}
     </div>
   )
 
@@ -868,28 +963,13 @@ function StoredSessionRow({
       data-dragging={sortable?.dragging || undefined}
       data-search-context-parent={searchContextParent ? 'true' : undefined}
       data-session-key={sessionRowKey(row)}
+      onMouseEnter={() => hoverSession(rowRef.current, mutations.onArchive)}
+      onMouseLeave={() => $hoveredSessionRow.set(null)}
       ref={sortable?.ref}
       style={sortable?.style}
     >
       {button}
-      {!ambiguous && (
-        <Tooltip>
-          <SessionActionsMenu {...actions} {...menu.placement} onOpenChange={menu.onOpenChange}>
-            <TooltipTrigger asChild>
-              <Button
-                aria-label={`${t.sidebar.row.sessionActions}: ${title}`}
-                className="portal-row-action"
-                ref={menu.triggerRef}
-                size="icon-xs"
-                variant="ghost"
-              >
-                <MoreHorizontal aria-hidden />
-              </Button>
-            </TooltipTrigger>
-          </SessionActionsMenu>
-          <TooltipContent>{t.sidebar.row.sessionActions}</TooltipContent>
-        </Tooltip>
-      )}
+      {!ambiguous && <StoredRowActions actions={actions} doneLabel={props.doneLabel} />}
     </div>
   )
 
@@ -983,9 +1063,9 @@ function ProvisionalSessionRow({
   )
 }
 
-/** Every list row: an ordinary stored chat gets the full row, while a draft's
- *  provisional row stays a light, history-free placeholder. */
-function SessionRow(props: SessionRowProps) {
+// One Active list can hold the whole fleet. A focus change should only repaint the rows
+// whose selected flag changed; each stored row subscribes to its own live status.
+const SessionRow = memo(function SessionRow(props: SessionRowProps) {
   return props.row.provisional ? (
     <ProvisionalSessionRow
       onDeleteSession={props.onDeleteSession}
@@ -996,7 +1076,7 @@ function SessionRow(props: SessionRowProps) {
   ) : (
     <StoredSessionRow {...props} />
   )
-}
+})
 
 /** Who owns the focused chat: the profile and connection a row must match to read as selected. */
 function focusedOwner(activeSessionId: string | null) {
@@ -1111,33 +1191,40 @@ export function SimplifiedSessionList({
     keys: []
   })
 
-  const allClusters = groupPortalBranches(sessions, {
-    contextSessions: props.contextSessions,
-    preserveOrder: Boolean(props.showAgent || props.searching),
-    searching: Boolean(props.searching)
-  })
+  const sharedSection = Boolean(props.identity || props.showAgent)
+  const allClusters = useMemo(
+    () =>
+      groupPortalBranches(sessions, {
+        contextSessions: props.contextSessions,
+        preserveOrder: sharedSection || Boolean(props.searching),
+        searching: Boolean(props.searching)
+      }),
+    [sessions, props.contextSessions, props.searching, sharedSection]
+  )
 
   // A search lists pinned matches first, then the rest. They are a partition of their own: a row
   // moves only among its partition, so no drag or Alt+arrow can land somewhere the pinned-first
   // order undoes. (A resting agent list holds no pinned chats — the Pinned section owns them — so
   // its first partition is empty and every row can still be dragged onto Pinned.)
   const partitionClusters = (clusters: PortalBranchCluster[]) =>
-    props.showAgent
+    sharedSection
       ? [clusters]
       : [
           clusters.filter(cluster => isPinned(cluster.parent)),
           clusters.filter(cluster => !isPinned(cluster.parent))
         ]
 
-  const orderedClusters = partitionClusters(allClusters).flat()
+  const orderedClusters = sharedSection ? allClusters : partitionClusters(allClusters).flat()
 
   // A search lists every match; otherwise the cap keeps the selected chats and chats with a live
   // turn unconditionally, and bounds extra unread rows (backend or client dot) so unread bursts
   // never swallow sibling agents.
   const foldAt = cap && !cap.showAll && !props.searching ? cap.limit + (cap.extra ?? 0) : null
-  const opened = orderedClusters
-    .filter(cluster => !isProvisionalCluster(cluster) && clusterRows(cluster).some(isRowSelected))
-    .map(cluster => sessionRowKey(cluster.parent))
+  const opened = cap
+    ? orderedClusters
+        .filter(cluster => !isProvisionalCluster(cluster) && clusterRows(cluster).some(isRowSelected))
+        .map(cluster => sessionRowKey(cluster.parent))
+    : []
 
   if (foldAt !== null) {
     const indexOf = storedClusterIndices(orderedClusters)
@@ -1169,10 +1256,11 @@ export function SimplifiedSessionList({
   const reorder = props.searching ? undefined : onReorder
 
   // Rows past the cap and in the other partition keep their places: only the moved ones trade slots.
-  const clusterByParentKey = new Map(orderedClusters.map(cluster => [sessionRowKey(cluster.parent), cluster]))
-  const byKey = new Map(orderedClusters.flatMap(cluster => clusterRows(cluster).map(row => [sessionRowKey(row), row])))
+  const byKey = new Map(reorder ? orderedClusters.map(({ parent }) => [sessionRowKey(parent), parent] as const) : [])
 
   const commit = (keys: string[]) => {
+    const clusterByParentKey = new Map(orderedClusters.map(cluster => [sessionRowKey(cluster.parent), cluster]))
+
     reorder?.(
       mergeVisibleReorder(
         orderedClusters.map(cluster => sessionRowKey(cluster.parent)),
@@ -1229,7 +1317,7 @@ export function SimplifiedSessionList({
     const keys = clusters.map(cluster => sessionRowKey(cluster.parent))
     // Draft rows are selectable but never arrangeable: they have no persisted
     // chat identity, so keyboard moves and drags may not name them.
-    const sortableKeys = keys.filter(key => !byKey.get(key)?.provisional)
+    const sortableKeys = reorder ? keys.filter(key => !byKey.get(key)?.provisional) : []
     const sortableIndex = new Map(sortableKeys.map((key, index) => [key, index]))
     // The unpinned chats of an agent's list can also be carried onto Pinned, even a lone one; and
     // a pinned chat can be carried back out of Pinned, so a lone pinned one is draggable too.

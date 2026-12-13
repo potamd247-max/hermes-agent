@@ -440,7 +440,7 @@ describe('Portal sidebar', () => {
     expect(within(agentGroup).queryByText('Pinned plan')).toBeNull()
     expect(within(agentGroup).queryByText('Chats', { exact: true })).toBeNull()
     expect(within(agentGroup).queryByLabelText('Agents: Hermes')).toBeNull()
-    expect(screen.getByLabelText('Agents: research')).toBeTruthy()
+    expect(screen.getByLabelText('Agents: Research')).toBeTruthy()
     fireEvent.click(screen.getByText('Regular chat'))
     expect(resume).toHaveBeenCalledWith('regular', expect.objectContaining({ profile: 'default' }))
   })
@@ -1097,12 +1097,12 @@ describe('Portal sidebar', () => {
 
       const research = screen.getByRole('group', { name: /^Research ·/ })
 
-      // The pinned chat keeps its profile label in Pinned; only the unpinned one sits under the agent.
+      // The pinned chat keeps its agent's label in Pinned; only the unpinned one sits under the agent.
       expect(within(research).queryByText('Recent work')).toBeNull()
       expect(within(screen.getByRole('region', { name: 'Pinned' })).getByText('Recent work')).toBeTruthy()
       expect(within(research).getByText('2h')).toBeTruthy()
-      expect(within(research).queryByLabelText('Agents: research')).toBeNull()
-      expect(screen.getByLabelText('Agents: research')).toBeTruthy()
+      expect(within(research).queryByLabelText('Agents: Research')).toBeNull()
+      expect(screen.getByLabelText('Agents: Research')).toBeTruthy()
       expect(research.querySelector('time')?.getAttribute('datetime')).toBe('2026-11-03T10:00:00.000Z')
       act(() => {
         vi.advanceTimersByTime(3600000)
@@ -1846,10 +1846,18 @@ describe('Portal sidebar', () => {
     expect(window.document.activeElement).toBe(pinned)
   })
 
-  it('shows the Agents caption without a disclosure: its agents are always listed', () => {
+  it('remembers a collapsed Agents section but still reveals search results', () => {
+    const view = mount()
+    fireEvent.click(screen.getByRole('button', { name: 'Agents', expanded: true }))
+    expect(screen.queryByRole('group', { name: /^Research ·/ })).toBeNull()
+    expect(screen.getByText('Pinned plan')).toBeTruthy()
+    view.unmount()
     mount()
-
-    expect(screen.queryByRole('button', { name: 'Agents' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Agents', expanded: false })).toBeTruthy()
+    searchFor('Regular')
+    expect(screen.getByRole('button', { name: 'Regular chat' })).toBeTruthy()
+    searchFor('')
+    fireEvent.click(screen.getByRole('button', { name: 'Agents', expanded: false }))
     expect(screen.getByRole('group', { name: /^Research ·/ })).toBeTruthy()
   })
 
