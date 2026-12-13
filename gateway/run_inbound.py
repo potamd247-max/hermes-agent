@@ -1348,10 +1348,6 @@ class GatewayInboundMixin(
             return True, None  # a /stop or /new came after its command, as it clears the slot
         # A failed admit stays the authority's answer (refusal notice or turn error), never a
         # pending legacy turn: that would run unadmitted, outside the FIFO's order.
-        if busy and getattr(event, "_gateway_pending_stt_clips", None):
-            # The FIFO turn restores a fresh event: it reuses the transcript and echo paid above.
-            from gateway.run_inbound_transcription import hand_prepared_voice_to_turn
-            await asyncio.to_thread(hand_prepared_voice_to_turn, event)
         note_busy_admitting(event)
         notice = pending_setup_busy_notice(self, _quick_key, source) if busy else None
         if notice is not None:  # sent now: the admission below waits until this follow-up has run
